@@ -18,9 +18,50 @@ public final class ExportText {
             "(?<![0-9A-Fa-f:\\-])([0-9A-Fa-f]{2})([:\\-])([0-9A-Fa-f]{2})\\2([0-9A-Fa-f]{2})"
                     + "(?:\\2[0-9A-Fa-f]{2}){3}(?![0-9A-Fa-f])");
 
-    /** key (or key=value / [key]: [value]) lines whose key names a serial or IMEI. */
+    /**
+     * key=value / key: value / [key]: [value] lines whose key mentions a
+     * serial or IMEI. Group 2 is the key, group 3 the value. Whether the
+     * value is really masked is decided by {@link #isIdentifierKey}.
+     */
     private static final Pattern SERIAL_LINE = Pattern.compile(
-            "(?im)(\\b[\\w.\\-]*(?:serial|imei|meid)[\\w.\\-]*\\]?\\s*[:=]\\s*\\[?\\s*)([^\\]\\s,;]+)");
+            "(?im)(\\b([\\w.\\-]*(?:serial|imei|meid)[\\w.\\-]*)\\]?\\s*[:=]\\s*\\[?\\s*)([^\\]\\s,;]+)");
+
+    /** Key segments that name a device identifier. */
+    private static final String[] ID_SEGMENTS = {
+            "serial", "serialno", "serialnumber", "imei", "imei1", "imei2", "meid",
+    };
+
+    /**
+     * Key segments that mean the key is about a serial PORT (UART), not a
+     * device serial number: "car_serial_baud", "persist.serial.port", "serial_dev".
+     */
+    private static final String[] PORT_SEGMENTS = {
+            "baud", "baudrate", "bps", "rate", "speed", "port", "ports", "dev", "device",
+            "tty", "path", "uart", "parity", "bits", "stopbits", "databits", "mode", "type",
+            "enable", "enabled", "debug", "console", "protocol",
+    };
+
+    /**
+     * Does this key hold a device identifier worth hiding? "ro.serialno",
+     * "ro.boot.serialno", "imei", "persist.radio.meid", "SerialNumber" yes;
+     * "car_serial_baud", "persist.sys.serial_port" no (issue 15).
+     */
+    public static boolean isIdentifierKey(String key) {
+        if (key == null) return false;
+        String k = key.replaceAll("([a-z])([A-Z])", "$1_$2").toLowerCase(Locale.US);
+        boolean id = false;
+        for (String seg : k.split("[._\\-\\s]+")) {
+            for (String w : PORT_SEGMENTS) if (seg.equals(w)) return false;
+            for (String w : ID_SEGMENTS) if (seg.equals(w)) id = true;
+        }
+        // "serial_number" splits into two segments
+        return id || k.contains("serial_number");
+    }
+
+    /** A short plain number (38400, 115200, 1) is a setting, not an identifier. */
+    private static boolean isSmallNumber(String v) {
+        return v.length() <= 6 && v.matches("\\d+");
+    }
 
     /** Keep the vendor prefix (first three octets), hide the device part. */
     public static String maskMac(String mac) {
@@ -55,8 +96,9 @@ public final class ExportText {
         Matcher s = SERIAL_LINE.matcher(sb.toString());
         StringBuffer out = new StringBuffer();
         while (s.find()) {
-            String v = s.group(2);
-            if (v.contains("******") || v.equals("****") || v.equals("unknown")) {
+            String v = s.group(3);
+            if (v.contains("******") || v.equals("****") || v.equals("unknown")
+                    || !isIdentifierKey(s.group(2)) || isSmallNumber(v)) {
                 s.appendReplacement(out, Matcher.quoteReplacement(s.group(0)));
             } else {
                 s.appendReplacement(out, Matcher.quoteReplacement(s.group(1) + maskSerial(v)));
