@@ -39,6 +39,19 @@ public class ExportTextTest {
         eq("idempotent", "serial=AB******(8 chars)", ExportText.maskText("serial=AB******(8 chars)"));
         eq("other props untouched", "[ro.product.model]: [tb8163p3_bsp]",
                 ExportText.maskText("[ro.product.model]: [tb8163p3_bsp]"));
+        // issue 15: a serial PORT setting is not a device serial
+        eq("baud rate kept", "car_serial_baud = 38400", ExportText.maskText("car_serial_baud = 38400"));
+        eq("serial port path kept", "[persist.sys.serial_port]: [/dev/ttyS1]",
+                ExportText.maskText("[persist.sys.serial_port]: [/dev/ttyS1]"));
+        eq("boot serial masked", "[ro.boot.serialno]: [12******(12 chars)]",
+                ExportText.maskText("[ro.boot.serialno]: [1234567890AB]"));
+        eq("imei masked", "imei: 35******(15 chars)", ExportText.maskText("imei: 351234567890123"));
+        eq("camel SerialNumber masked", "SerialNumber=XY******(9 chars)",
+                ExportText.maskText("SerialNumber=XY1234567"));
+        eq("serial_number masked", "serial_number=XY******(9 chars)",
+                ExportText.maskText("serial_number=XY1234567"));
+        eq("id key", "true", String.valueOf(ExportText.isIdentifierKey("ro.serialno")));
+        eq("baud key", "false", String.valueOf(ExportText.isIdentifierKey("car_serial_baud")));
         eq("serial ports header untouched", "SERIAL PORTS", ExportText.maskText("SERIAL PORTS"));
 
         // vehicle keys
