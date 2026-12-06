@@ -189,6 +189,10 @@ final class Widgets {
         final FitText t = new FitText(ctx);
         t.setTextColor(m3.primary());
         t.setTypeface(Fonts.hero(ctx));
+        // Tabular digits: a 1 is as wide as an 8, so the time doesn't slide
+        // sideways as a digit changes (12:11 -> 12:18). The sample below is
+        // then the true width of every time, not just the widest one (#12).
+        t.setFontFeatureSettings("tnum");
         t.setLetterSpacing(-0.03f);
         t.setGravity(Gravity.CENTER);
         t.setCentreInk(true);
