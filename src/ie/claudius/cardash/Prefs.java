@@ -28,6 +28,7 @@ public final class Prefs {
     public static final String SPEED = "speed_unit";  // kmh | mph
     public static final String TEMP = "temp_unit";    // c | f
     public static final String CLOCK = "clock";       // system | 12 | 24
+    public static final String CLOCK_STYLE = "clock_style"; // plain | flip
     public static final String SEED = "seed";         // wallpaper | RRGGBB
     public static final String SCRIM = "scrim";       // glass | balanced | solid
     public static final String MOTION = "motion";     // expressive | calm
@@ -179,6 +180,11 @@ public final class Prefs {
         boolean h24 = "24".equals(c)
                 || ("system".equals(c) && android.text.format.DateFormat.is24HourFormat(ctx));
         return h24 ? "HH:mm" : "h:mm";
+    }
+
+    /** Flip-clock style (#12): each digit on a card, changed digits flip. */
+    public static boolean flipClock(Context ctx) {
+        return "flip".equals(get(ctx, CLOCK_STYLE, "plain"));
     }
 
     /** Used when the wallpaper has no extractable colour (solid black, etc). */
@@ -354,7 +360,7 @@ public final class Prefs {
 
     /** Everything that changes how the home screen is built, in one string. */
     public static String signature(Context ctx) {
-        String[] keys = { SPEED, TEMP, CLOCK, SEED, SCRIM, MOTION, LAYOUT, HINT,
+        String[] keys = { SPEED, TEMP, CLOCK, CLOCK_STYLE, SEED, SCRIM, MOTION, LAYOUT, HINT,
                 DATE, MEDIA, VEHICLE, DASH, GAUGE, SCALE, SIDE, CAR_BODY, CAR_THEME, SIM, DOOR_OVERLAY };
         StringBuilder sb = new StringBuilder();
         for (String k : keys) sb.append(get(ctx, k, "")).append('|');

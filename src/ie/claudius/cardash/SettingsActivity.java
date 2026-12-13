@@ -250,6 +250,10 @@ public class SettingsActivity extends Activity {
                 new String[] { "system", "12", "24" },
                 new int[] { R.string.s_clock_system, R.string.s_clock_12, R.string.s_clock_24 },
                 false));
+        card.addView(divider());
+        card.addView(row(R.string.s_clock_style, R.string.s_clock_style_caption, Prefs.CLOCK_STYLE, "plain",
+                new String[] { "plain", "flip" },
+                new int[] { R.string.s_clock_style_plain, R.string.s_clock_style_flip }, false));
         column.addView(card, cardParams(dp(16)));
 
         // ---- home ----

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Plain-JVM tests for the Android-free parts (ELM327 parsing, PID decoding, poll rate, readiness and fault codes, pill bars, VIN and car profile, car drawing, unplug reminder, simulator, door pop-up, HCN/Raise frames, phone settings page, QR code, exported-activity launcher, clock fit, home layout model, Bluetooth device list).
+# Plain-JVM tests for the Android-free parts (ELM327 parsing, PID decoding, poll rate, readiness and fault codes, pill bars, VIN and car profile, car drawing, unplug reminder, simulator, door pop-up, HCN/Raise frames, phone settings page, QR code, exported-activity launcher, clock fit, flip clock, home layout model, Bluetooth device list).
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 OUT="$HERE/build/test"
@@ -34,6 +34,8 @@ javac -d "$OUT" \
   "$HERE/src/ie/claudius/cardash/diag/ActivityTargets.java" \
   "$HERE/src/ie/claudius/cardash/ClockFit.java" \
   "$HERE/test/ClockFitTest.java" \
+  "$HERE/src/ie/claudius/cardash/ClockFlip.java" \
+  "$HERE/test/ClockFlipTest.java" \
   "$HERE/src/ie/claudius/cardash/diag/ExportText.java" \
   "$HERE/src/ie/claudius/cardash/Labels.java" \
   "$HERE"/src/ie/claudius/cardash/layout/*.java \
@@ -62,6 +64,7 @@ java -cp "$OUT" RemoteFormTest
 java -cp "$OUT" QrCodeTest
 java -cp "$OUT" ActivityTargetsTest
 java -cp "$OUT" ClockFitTest
+java -cp "$OUT" ClockFlipTest
 java -cp "$OUT" ExportTextTest
 java -cp "$OUT" HomeLayoutTest
 java -cp "$OUT" BtDevicesTest

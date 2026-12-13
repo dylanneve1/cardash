@@ -186,14 +186,17 @@ final class Widgets {
     // ---- clock and date -----------------------------------------------------------
 
     private View clock(final Item it, int w, int h) {
-        final FitText t = new FitText(ctx);
+        final FlipText t = new FlipText(ctx);
+        final boolean flip = Prefs.flipClock(ctx);
         t.setTextColor(m3.primary());
         t.setTypeface(Fonts.hero(ctx));
         // Tabular digits: a 1 is as wide as an 8, so the time doesn't slide
         // sideways as a digit changes (12:11 -> 12:18). The sample below is
         // then the true width of every time, not just the widest one (#12).
         t.setFontFeatureSettings("tnum");
-        t.setLetterSpacing(-0.03f);
+        // Flip style: a little air between digits so each sits on its own card.
+        t.setLetterSpacing(flip ? 0.1f : -0.03f);
+        t.setFlipStyle(flip, m3.surfaceContainerHigh(), m3.surfaceContainer());
         t.setGravity(Gravity.CENTER);
         t.setCentreInk(true);
         t.setPadding(dp(20), dp(8), dp(20), dp(8));
@@ -214,8 +217,8 @@ final class Widgets {
         Live live = new Live(CLOCK) {
             @Override void refresh() {
                 // No fade on the clock: at full size the minute's fade reads as a flash.
-                String s = new SimpleDateFormat(pattern, Locale.getDefault()).format(new Date());
-                if (!s.contentEquals(t.getText())) t.setText(s);
+                // The flip style flips only the digits that changed (#12).
+                t.show(new SimpleDateFormat(pattern, Locale.getDefault()).format(new Date()));
             }
         };
         add(live).refresh();
