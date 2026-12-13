@@ -92,6 +92,7 @@ public final class RemoteForm {
             new Option("temp_unit", "c", "Temperature", false, "c", "°C", "f", "°F"),
             new Option("clock", "system", "Clock", false,
                     "system", "System", "12", "12 h", "24", "24 h"),
+            new Option("clock_style", "plain", "Clock style", false, "plain", "Plain", "flip", "Flip"),
             new Option("hint", "show", "Tips", false, "show", "Show", "hide", "Hide"),
     };
 

@@ -52,13 +52,27 @@ public class FitText extends TextView {
             super.onDraw(canvas);
             return;
         }
-        getPaint().getTextBounds(s, 0, s.length(), ink);
-        float middle = (getPaddingTop() + getHeight() - getPaddingBottom()) / 2f;
-        float dy = middle - (getBaseline() + (ink.top + ink.bottom) / 2f);
+        float dy = inkShift();
         canvas.save();
         canvas.translate(0, dy);
         super.onDraw(canvas);
         canvas.restore();
+    }
+
+    /**
+     * How far {@link #setCentreInk} moves the text down (px), 0 when off.
+     */
+    protected float inkShift() {
+        String s = sample != null ? sample : String.valueOf(getText());
+        if (!centreInk || s.isEmpty()) return 0f;
+        getPaint().getTextBounds(s, 0, s.length(), ink);
+        float middle = (getPaddingTop() + getHeight() - getPaddingBottom()) / 2f;
+        return middle - (getBaseline() + (ink.top + ink.bottom) / 2f);
+    }
+
+    /** The sample if set, else the current text. */
+    protected String sampleText() {
+        return sample != null ? sample : String.valueOf(getText());
     }
 
     /** Text to size against; null sizes against the current text. */

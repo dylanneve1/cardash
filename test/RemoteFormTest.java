@@ -117,10 +117,11 @@ public class RemoteFormTest {
         // A valid change is written; junk keys and values are not.
         r = s.handle(req(post("/", cookie,
                 "dash_present=1&dash=speedo&dash=trip&speed_unit=mph&gauge=rainbow"
-                        + "&canbox_protocols=%3Cx%3E&remote=off&clock=24")), store);
+                        + "&canbox_protocols=%3Cx%3E&remote=off&clock=24&clock_style=flip")), store);
         check("redirect after save", r.contains("Location: /?saved=1"));
         check("mph written", "mph".equals(store.m.get("speed_unit")));
         check("clock written", "24".equals(store.m.get("clock")));
+        check("clock style written", "flip".equals(store.m.get("clock_style")));
         check("dash normalised", "speedo,trip,".equals(store.m.get("dash")));
         check("bad value dropped", !store.m.containsKey("gauge"));
         check("unlisted keys dropped",

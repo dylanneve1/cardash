@@ -42,6 +42,10 @@
     <string name="s_clock_system">System</string>
     <string name="s_clock_12">12h</string>
     <string name="s_clock_24">24h</string>
+    <string name="s_clock_style">Clock style</string>
+    <string name="s_clock_style_caption">Plain digits, or flip cards (no flip with Calm motion)</string>
+    <string name="s_clock_style_plain">Plain</string>
+    <string name="s_clock_style_flip">Flip</string>
     <string name="s_preset">Layout</string>
     <string name="s_preset_caption">Curated combinations of the widgets below</string>
     <string name="s_preset_classic">Classic</string>
