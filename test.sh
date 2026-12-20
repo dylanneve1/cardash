@@ -40,6 +40,8 @@ javac -d "$OUT" \
   "$HERE/test/HomeLayoutTest.java" \
   "$HERE/src/ie/claudius/cardash/bt/BtDevices.java" \
   "$HERE/test/BtDevicesTest.java" \
+  "$HERE/src/ie/claudius/cardash/perm/Access.java" \
+  "$HERE/test/AccessTest.java" \
   "$HERE/test/ObdParseTest.java" \
   "$HERE/test/HcnParseTest.java" \
   "$HERE/test/RemoteFormTest.java" \
@@ -65,3 +67,4 @@ java -cp "$OUT" ClockFitTest
 java -cp "$OUT" ExportTextTest
 java -cp "$OUT" HomeLayoutTest
 java -cp "$OUT" BtDevicesTest
+java -cp "$OUT" AccessTest

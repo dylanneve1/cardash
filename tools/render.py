@@ -858,6 +858,16 @@ def settings(design, path, scrim=BALANCED, chosen=None, seed_choice="wallpaper",
         dict(title="Clock", caption="Follow the system, or force a format",
              draw=lambda xr, m: seg(xr, m, ["System", "12h", "24h"], v("clock", "System"))),
     ])
+    perms = v("perms", ("Allowed", "Not needed", "Allow"))
+    card([
+        dict(title="Location", caption="GPS speed and the weather's position",
+             draw=lambda xr, m: seg(xr, m, [perms[0]], "Allowed" if perms[0] == "Allowed" else None)),
+        dict(title="Nearby devices", caption="Find and connect to the OBD-II dongle",
+             draw=lambda xr, m: seg(xr, m, [perms[1]], "Allowed" if perms[1] == "Allowed" else None)),
+        dict(title="Notification access",
+             caption="Now playing: track, artwork and controls. Nothing else is read",
+             draw=lambda xr, m: seg(xr, m, [perms[2]], "Allowed" if perms[2] == "Allowed" else None)),
+    ])
     card([
         dict(title="Tips", caption="The long-press reminder under the clock",
              draw=lambda xr, m: seg(xr, m, ["Show", "Hide"], v("hint", "Show"))),
