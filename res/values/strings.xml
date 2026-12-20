@@ -313,4 +313,15 @@
     <string name="bt_pair_not_started">Pairing with %1$s did not start</string>
     <string name="bt_pair_failed">Pairing with %1$s failed. Most ELM327 dongles use PIN 1234 or 0000.</string>
     <string name="bt_pair_failed_why">Pairing with %1$s failed: %2$s. Most ELM327 dongles use PIN 1234 or 0000.</string>
+    <string name="s_perms">Permissions</string>
+    <string name="s_perm_location">Location</string>
+    <string name="s_perm_location_caption">GPS speed and the weather\'s position</string>
+    <string name="s_perm_bt">Nearby devices</string>
+    <string name="s_perm_bt_caption">Find and connect to the OBD-II dongle</string>
+    <string name="s_perm_notif">Notification access</string>
+    <string name="s_perm_notif_caption">Now playing: track, artwork and controls. Nothing else is read</string>
+    <string name="s_perm_allow">Allow</string>
+    <string name="s_perm_allowed">Allowed</string>
+    <string name="s_perm_not_needed">Not needed</string>
+    <string name="s_perm_no_page">This unit has no settings page for that</string>
 </resources>

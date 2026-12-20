@@ -16,6 +16,8 @@ import android.view.KeyEvent;
 
 import java.util.List;
 
+import ie.claudius.cardash.perm.Access;
+
 /**
  * What's playing, and control over it.
  *
@@ -78,9 +80,8 @@ public final class NowPlaying {
 
     /** True once the user (or root) has granted notification access. */
     public boolean hasAccess() {
-        String enabled = Settings.Secure.getString(
-                ctx.getContentResolver(), "enabled_notification_listeners");
-        return enabled != null && enabled.contains(ctx.getPackageName());
+        return Access.listenerEnabled(Settings.Secure.getString(
+                ctx.getContentResolver(), "enabled_notification_listeners"), ctx.getPackageName());
     }
 
     public void start(Listener l) {

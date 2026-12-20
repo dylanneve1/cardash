@@ -1,8 +1,13 @@
 package ie.claudius.cardash;
 
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -12,6 +17,10 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
+
+import java.util.HashSet;
+import java.util.Set;
 
 import ie.claudius.cardash.bt.BluetoothActivity;
 import ie.claudius.cardash.car.CarProfile;
@@ -19,6 +28,7 @@ import ie.claudius.cardash.car.Vin;
 import ie.claudius.cardash.dash.Trip;
 import ie.claudius.cardash.diag.DiagnosticsActivity;
 import ie.claudius.cardash.layout.HomeLayout;
+import ie.claudius.cardash.perm.Access;
 import ie.claudius.cardash.remote.QrView;
 import ie.claudius.cardash.remote.RemoteServer;
 
@@ -40,6 +50,11 @@ public class SettingsActivity extends Activity {
     private int builtSeed;
     private DoorOverlay doors;
     private LinearLayout presetGroup;
+    /** The permission states the page was built with; a change (back from system settings) rebuilds it. */
+    private String accessBuilt;
+    /** Needs whose runtime dialog was shown in this process: if still missing, the next tap opens system settings. */
+    private static final Set<Integer> askedAccess = new HashSet<>();
+    private static final int REQ_ACCESS = 52;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -68,6 +83,8 @@ public class SettingsActivity extends Activity {
     protected void onResume() {
         super.onResume();
         doors.resume();
+        // Back from the system's notification-access or app page: show the new state.
+        if (accessBuilt != null && !accessBuilt.equals(accessKey())) rebuild(false);
         // A phone on the LAN changed something: show it here too.
         RemoteServer.setListener(new Runnable() {
             @Override
@@ -94,6 +111,7 @@ public class SettingsActivity extends Activity {
     private void rebuild(boolean first) {
         Motion.setCalm(Prefs.calmMotion(this));
         builtSeed = Prefs.themeSeed(this);
+        accessBuilt = accessKey();
         m3 = M3.fromSeed(builtSeed);
 
         ScrollView scroll = new ScrollView(this);
@@ -252,6 +270,14 @@ public class SettingsActivity extends Activity {
                 false));
         column.addView(card, cardParams(dp(16)));
 
+        // ---- permissions ----
+        card = card();
+        for (int i = 0; i < Access.ALL.length; i++) {
+            if (i > 0) card.addView(divider());
+            card.addView(accessRow(Access.ALL[i]));
+        }
+        column.addView(card, cardParams(dp(16)));
+
         // ---- home ----
         card = card();
         card.addView(row(R.string.s_hint, R.string.s_hint_caption, Prefs.HINT, "show",
@@ -282,6 +308,98 @@ public class SettingsActivity extends Activity {
         // Cards rise in one after another, the same way home's tiles do.
         for (int i = 1; i < column.getChildCount(); i++) {
             Motion.enter(column.getChildAt(i), first ? 40L * i : 0L, 0f, dp(20));
+        }
+    }
+
+    // ---- permissions ------------------------------------------------------
+
+    private static final int[] ACCESS_TITLES = {
+            R.string.s_perm_location, R.string.s_perm_bt, R.string.s_perm_notif };
+    private static final int[] ACCESS_CAPTIONS = {
+            R.string.s_perm_location_caption, R.string.s_perm_bt_caption, R.string.s_perm_notif_caption };
+
+    private boolean[] granted(int need) {
+        if (Access.special(need)) {
+            return new boolean[] { Access.listenerEnabled(Settings.Secure.getString(
+                    getContentResolver(), "enabled_notification_listeners"), getPackageName()) };
+        }
+        String[] perms = Access.runtime(need, Build.VERSION.SDK_INT);
+        boolean[] g = new boolean[perms.length];
+        for (int i = 0; i < perms.length; i++) {
+            g[i] = checkSelfPermission(perms[i]) == PackageManager.PERMISSION_GRANTED;
+        }
+        return g;
+    }
+
+    private int accessState(int need) {
+        return Access.state(need, Build.VERSION.SDK_INT, granted(need));
+    }
+
+    private String accessKey() {
+        StringBuilder b = new StringBuilder();
+        for (int need : Access.ALL) b.append(accessState(need));
+        return b.toString();
+    }
+
+    /** One permission: what it is for, and Allow / Allowed / Not needed. */
+    private View accessRow(final int need) {
+        LinearLayout row = rowShell(ACCESS_TITLES[need], ACCESS_CAPTIONS[need]);
+        int state = accessState(need);
+        TextView button;
+        if (state == Access.ALLOWED) {
+            button = pill(getString(R.string.s_perm_allowed), true);
+        } else if (state == Access.NOT_NEEDED) {
+            button = pill(getString(R.string.s_perm_not_needed), false);
+            button.setAlpha(0.6f);
+        } else {
+            button = pill(getString(R.string.s_perm_allow), false);
+            button.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    askAccess(need);
+                }
+            });
+        }
+        row.addView(button);
+        return row;
+    }
+
+    private void askAccess(int need) {
+        if (Access.special(need)) {
+            if (!open(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
+                    && !openAppPage()) {
+                Toast.makeText(this, R.string.s_perm_no_page, Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
+        String[] perms = Access.runtime(need, Build.VERSION.SDK_INT);
+        boolean rationale = false;
+        for (String p : perms) rationale |= shouldShowRequestPermissionRationale(p);
+        if (Access.openSystemPage(need, askedAccess.contains(need), rationale)) {
+            if (!openAppPage()) Toast.makeText(this, R.string.s_perm_no_page, Toast.LENGTH_LONG).show();
+            return;
+        }
+        askedAccess.add(need);
+        requestPermissions(perms, REQ_ACCESS);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        if (code == REQ_ACCESS) rebuild(false);
+    }
+
+    private boolean openAppPage() {
+        return open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", getPackageName(), null)));
+    }
+
+    /** Head-unit ROMs strip system settings pages; a missing one is not a crash. */
+    private boolean open(Intent i) {
+        try {
+            startActivity(i);
+            return true;
+        } catch (ActivityNotFoundException | SecurityException e) {
+            return false;
         }
     }
 
