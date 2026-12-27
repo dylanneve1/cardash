@@ -3,15 +3,21 @@ package ie.claudius.cardash;
 import android.app.WallpaperManager;
 import android.content.Context;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.RadialGradient;
 import android.graphics.Shader;
+import android.media.ExifInterface;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
+
+import java.io.File;
+import java.io.IOException;
 
 /**
  * Bundled wallpapers that weigh nothing.
@@ -161,5 +167,56 @@ public final class Wallpapers {
                 if (done != null) main.post(done);
             }
         }, "wallpaper").start();
+    }
+
+    /** Stored as the wallpaper's name when it is a picture from the phone: no bundled design matches it. */
+    private static final String PHOTO = "photo";
+
+    /**
+     * Turn, crop and set a picture from the phone settings page. Blocks,
+     * so never on the main thread. False if it can't be decoded or set;
+     * the wallpaper is then left as it was.
+     */
+    public static boolean applyPhoto(Context ctx, File file) {
+        try {
+            String path = file.getPath();
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(path, o);
+            if (o.outWidth <= 0 || o.outHeight <= 0) return false;
+
+            android.util.DisplayMetrics dm = ctx.getResources().getDisplayMetrics();
+            int w = Math.max(dm.widthPixels, dm.heightPixels);
+            int h = Math.min(dm.widthPixels, dm.heightPixels);
+            int exif = orientation(path);
+            o.inSampleSize = PhotoFit.sample(o.outWidth, o.outHeight, exif, w, h);
+            o.inJustDecodeBounds = false;
+            Bitmap photo = BitmapFactory.decodeFile(path, o);
+            if (photo == null) return false;
+
+            Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(bmp);
+            c.drawColor(0xFF000000); // behind a PNG with transparency
+            Matrix m = new Matrix();
+            m.setValues(PhotoFit.matrix(photo.getWidth(), photo.getHeight(), exif, w, h));
+            c.drawBitmap(photo, m, new Paint(Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG));
+            photo.recycle();
+            WallpaperManager.getInstance(ctx).setBitmap(bmp);
+            Prefs.set(ctx, Prefs.WALLPAPER, PHOTO);
+            return true;
+        } catch (Exception | OutOfMemoryError e) {
+            Log.w(TAG, "phone wallpaper failed: " + e);
+            return false;
+        }
+    }
+
+    /** Phones store portrait shots sideways plus a tag saying so. */
+    private static int orientation(String path) {
+        try {
+            return new ExifInterface(path).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
+        } catch (IOException | RuntimeException e) {
+            return ExifInterface.ORIENTATION_NORMAL; // PNG, or no tag
+        }
     }
 }

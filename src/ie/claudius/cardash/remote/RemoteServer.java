@@ -5,6 +5,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 
+import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.Inet4Address;
@@ -22,13 +23,14 @@ import java.util.Map;
 
 import ie.claudius.cardash.Apps;
 import ie.claudius.cardash.Prefs;
+import ie.claudius.cardash.Wallpapers;
 import ie.claudius.cardash.vehicle.SimVehicle;
 import ie.claudius.cardash.vehicle.VehicleState;
 
 /**
  * Serves {@link RemoteForm} on the local network while "Phone settings"
  * is on. One thread, one connection at a time, short timeouts: this
- * answers a person tapping Save, nothing more.
+ * answers a person tapping Save or sending a picture, nothing more.
  *
  * Listens on every interface (so it survives the hotspot coming up after
  * the app) but drops any peer that is not on a private LAN address.
@@ -146,13 +148,19 @@ public final class RemoteServer {
             for (Map.Entry<String, String> e : changes.entrySet()) {
                 Prefs.set(app, e.getKey(), e.getValue());
             }
-            MAIN.post(new Runnable() {
-                @Override
-                public void run() {
-                    Runnable l = listener;
-                    if (l != null) l.run();
-                }
-            });
+            changed();
+        }
+
+        @Override
+        public File wallpaperFile() {
+            return Wallpapers.supported(app) ? new File(app.getCacheDir(), "phone-wallpaper") : null;
+        }
+
+        @Override
+        public boolean setWallpaper(File picture) {
+            boolean ok = Wallpapers.applyPhoto(app, picture);
+            if (ok) changed();
+            return ok;
         }
 
         @Override
@@ -175,6 +183,17 @@ public final class RemoteServer {
             SimVehicle.SHARED.apply(changes, System.currentTimeMillis());
         }
     };
+
+    /** Tell whichever screen is showing. */
+    private static void changed() {
+        MAIN.post(new Runnable() {
+            @Override
+            public void run() {
+                Runnable l = listener;
+                if (l != null) l.run();
+            }
+        });
+    }
 
     private static boolean lan(InetAddress a) {
         return a != null && (a.isSiteLocalAddress() || a.isLinkLocalAddress());

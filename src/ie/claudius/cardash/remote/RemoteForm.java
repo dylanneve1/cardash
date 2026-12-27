@@ -1,8 +1,11 @@
 package ie.claudius.cardash.remote;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.io.UnsupportedEncodingException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
@@ -27,7 +30,9 @@ import ie.claudius.cardash.vehicle.SimVehicle;
  * (cookie, SameSite=Strict so other sites can't post to it); five wrong
  * codes lock the server until it is switched off and on (new code); the
  * Host header must be a bare IP so a DNS-rebinding page can't reach it;
- * and only values from the fixed sets below can ever be written.
+ * and only values from the fixed sets below can ever be written. The one
+ * upload, a wallpaper picture, is only read from a paired browser, is
+ * capped in size and time, and is deleted once it has been decoded.
  */
 public final class RemoteForm {
 
@@ -117,6 +122,12 @@ public final class RemoteForm {
 
         /** Change the simulated vehicle. */
         void simApply(Map<String, String> changes);
+
+        /** Where to put an uploaded picture for a moment, or null if this unit can't set a wallpaper. */
+        File wallpaperFile();
+
+        /** Make the picture in the file the wallpaper; false if it isn't one the unit can read. */
+        boolean setWallpaper(File picture);
     }
 
     // ---- tiles -------------------------------------------------------------------
@@ -197,7 +208,13 @@ public final class RemoteForm {
         public final Map<String, String> query = new LinkedHashMap<>();
         public final Map<String, String> cookies = new LinkedHashMap<>();
         public final Map<String, String> form = new LinkedHashMap<>();
+        /** For {@link #WALLPAPER_PATH} only: the body, still unread, and what the headers say about it. */
+        InputStream body;
+        long length;
+        String type;
     }
+
+    static final String WALLPAPER_PATH = "/wallpaper";
 
     /** Reads one HTTP/1.x request; null if it is malformed or too big. */
     public static Request read(InputStream in) throws IOException {
@@ -221,7 +238,7 @@ public final class RemoteForm {
         r.path = q < 0 ? target : target.substring(0, q);
         if (q >= 0) decode(target.substring(q + 1), r.query);
 
-        int length = 0;
+        long length = 0;
         for (int i = 1; i < lines.length; i++) {
             int c = lines[i].indexOf(':');
             if (c < 0) continue;
@@ -235,17 +252,24 @@ public final class RemoteForm {
                 }
             } else if (name.equals("content-length")) {
                 try {
-                    length = Integer.parseInt(value);
+                    length = Long.parseLong(value);
                 } catch (NumberFormatException ex) {
                     return null;
                 }
-            }
+            } else if (name.equals("content-type")) r.type = value;
         }
-        if (length < 0 || head.size() + length > MAX_REQUEST) return null;
-        byte[] body = new byte[length];
+        if (length < 0) return null;
+        if (r.method.equals("POST") && r.path.equals(WALLPAPER_PATH)) {
+            // Megabytes, so not read until we know who is asking.
+            r.body = in;
+            r.length = length;
+            return r;
+        }
+        if (length > MAX_REQUEST - head.size()) return null;
+        byte[] body = new byte[(int) length];
         int got = 0;
         while (got < length) {
-            int n = in.read(body, got, length - got);
+            int n = in.read(body, got, body.length - got);
             if (n < 0) return null;
             got += n;
         }
@@ -316,7 +340,15 @@ public final class RemoteForm {
             return failures >= MAX_FAILURES;
         }
 
-        public synchronized String handle(Request r, Store store) {
+        public String handle(Request r, Store store) throws IOException {
+            String out = answer(r, store);
+            // Outside the lock: the settings screen asks locked() on the
+            // main thread, and a slow upload must not hold that up.
+            return out != null ? out : redirect("/?wall=" + upload(r, store) + "#wallpaper", "");
+        }
+
+        /** The response, or null for a wallpaper upload from a paired browser. */
+        private synchronized String answer(Request r, Store store) {
             if (!ipHost(r.host)) return response(400, "Bad Request", "", "");
             if (locked()) {
                 return response(403, "Forbidden", "", page("Locked",
@@ -340,6 +372,9 @@ public final class RemoteForm {
                 if (store.sim() != null) store.simApply(simChanges(r.form));
                 return redirect("/?sim=1", "");
             }
+            if (r.path.equals(WALLPAPER_PATH) && r.method.equals("POST")) {
+                return paired ? null : redirect("/", "");
+            }
             if (!r.path.equals("/")) return response(404, "Not Found", "", page("Not found", ""));
             if (!paired) return response(200, "OK", "", loginPage(r.query.containsKey("wrong")));
             if (r.method.equals("POST")) {
@@ -348,7 +383,34 @@ public final class RemoteForm {
                 return redirect("/?saved=1", "");
             }
             return response(200, "OK", "",
-                    settingsPage(store, r.query.containsKey("saved"), r.query.containsKey("sim")));
+                    settingsPage(store, r.query.containsKey("saved"), r.query.containsKey("sim"),
+                            r.query.get("wall")));
+        }
+
+        /** Takes the picture and sets it; returns which of the page's messages to show. */
+        private static String upload(Request r, Store store) throws IOException {
+            Upload up = new Upload(r.body, r.length);
+            File file = store.wallpaperFile();
+            String boundary = Upload.boundary(r.type);
+            try {
+                if (file == null || boundary == null) {
+                    up.drain();
+                    return "bad";
+                }
+                if (r.length > Upload.MAX_BYTES) {
+                    up.drain();
+                    return "big";
+                }
+                long size;
+                try (OutputStream out = new FileOutputStream(file)) {
+                    size = up.copyFirstPart(boundary, out);
+                }
+                up.drain();
+                if (size == 0) return "none";
+                return size > 0 && store.setWallpaper(file) ? "ok" : "bad";
+            } finally {
+                if (file != null) file.delete();
+            }
         }
 
         private boolean paired(String t) {
@@ -404,6 +466,10 @@ public final class RemoteForm {
             + "select{width:100%;min-height:52px;border:0;border-radius:16px;padding:0 14px;"
             + "background:#2e3136;color:#e2e2e9;font:inherit;margin:0 0 4px}"
             + "input[type=range]{width:100%;min-height:40px;accent-color:#aac7ff}"
+            + "form+form{margin-top:32px}"
+            + "input[type=file]{width:100%;box-sizing:border-box;font:inherit;color:#c4c6d0}"
+            + "input[type=file]::file-selector-button{min-height:48px;padding:0 18px;margin:0 12px 0 0;"
+            + "border:0;border-radius:24px;background:#2e3136;color:#e2e2e9;font:inherit}"
             + "button[name=action]{margin:0 0 10px}"
             + "p{color:#c4c6d0}.ok{color:#9dd49a}.err{color:#ffb4ab}";
 
@@ -507,7 +573,29 @@ public final class RemoteForm {
                 .append("<button name=action value=reset>Reset values</button></form>");
     }
 
-    static String settingsPage(Store store, boolean saved, boolean simmed) {
+    /** Its own form: a picture needs multipart, and Save shouldn't resend it. */
+    static void wallpaper(String result, StringBuilder sb) {
+        sb.append("<form method=post action=").append(WALLPAPER_PATH)
+                .append(" enctype=\"multipart/form-data\" id=wallpaper><section><fieldset>")
+                .append("<legend>Wallpaper</legend>");
+        if ("ok".equals(result)) {
+            sb.append("<p class=ok>Wallpaper set.</p>");
+        } else if ("none".equals(result)) {
+            sb.append("<p class=err>Choose a picture first.</p>");
+        } else if ("big".equals(result)) {
+            sb.append("<p class=err>That picture is over ").append(Upload.MAX_BYTES / (1024 * 1024))
+                    .append(" MB. Try a smaller one.</p>");
+        } else if ("bad".equals(result)) {
+            sb.append("<p class=err>The head unit couldn't use that picture. Try a JPEG or PNG.</p>");
+        }
+        // Naming the types makes iPhones convert HEIC, which older units can't read, to JPEG.
+        sb.append("<p>Fills the screen, cropped from the middle. Landscape pictures fit best.</p>")
+                .append("<input type=file name=picture aria-label=Picture required ")
+                .append("accept=\"image/jpeg,image/png,image/webp\">")
+                .append("</fieldset></section><button>Set wallpaper</button></form>");
+    }
+
+    static String settingsPage(Store store, boolean saved, boolean simmed, String wall) {
         StringBuilder sb = new StringBuilder();
         if (saved) sb.append("<p class=ok>Saved. The dash updates right away.</p>");
         Map<String, String> sim = store.sim();
@@ -546,6 +634,7 @@ public final class RemoteForm {
         sb.append("</section>");
         tiles(store, sb);
         sb.append("<button>Save</button></form>");
+        if (store.wallpaperFile() != null) wallpaper(wall, sb);
         return page("CarDash settings", sb.toString());
     }
 }
