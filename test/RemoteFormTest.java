@@ -1,6 +1,8 @@
 import ie.claudius.cardash.remote.RemoteForm;
 
 import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.nio.file.Files;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.ArrayList;
@@ -44,6 +46,23 @@ public class RemoteFormTest {
             simChanges = changes;
         }
 
+        File wallFile;
+        byte[] picture;
+        boolean readable = true;
+
+        public File wallpaperFile() {
+            return wallFile;
+        }
+
+        public boolean setWallpaper(File f) {
+            try {
+                picture = Files.readAllBytes(f.toPath());
+            } catch (java.io.IOException e) {
+                throw new RuntimeException(e);
+            }
+            return readable;
+        }
+
         public List<String[]> apps() {
             List<String[]> a = new ArrayList<>();
             a.add(new String[] { "com.example.maps", "Maps" });
@@ -61,6 +80,78 @@ public class RemoteFormTest {
                 + (cookie == null ? "" : "Cookie: cd=" + cookie + "\r\n")
                 + "Content-Type: application/x-www-form-urlencoded\r\n"
                 + "Content-Length: " + body.length() + "\r\n\r\n" + body;
+    }
+
+    /** A picture post as browsers send it; latin-1 so each char is one byte. */
+    static String picture(String cookie, String data, String end) {
+        String body = "--XyZ\r\nContent-Disposition: form-data; name=\"picture\"; filename=\"a.jpg\"\r\n"
+                + "Content-Type: image/jpeg\r\n\r\n" + data + end;
+        return "POST /wallpaper HTTP/1.1\r\nHost: 192.168.43.1:8466\r\n"
+                + (cookie == null ? "" : "Cookie: cd=" + cookie + "\r\n")
+                + "Content-Type: multipart/form-data; boundary=XyZ\r\n"
+                + "Content-Length: " + body.length() + "\r\n\r\n" + body;
+    }
+
+    /** Hands out bytes a few at a time, as a network does, and counts what was left. */
+    static final class Dribble extends ByteArrayInputStream {
+        final int step;
+
+        Dribble(String s, int step) {
+            super(s.getBytes(StandardCharsets.ISO_8859_1));
+            this.step = step;
+        }
+
+        @Override
+        public synchronized int read(byte[] b, int off, int len) {
+            return super.read(b, off, Math.min(len, step));
+        }
+    }
+
+    static void wallpaperChecks(RemoteForm.Session s, String cookie, MapStore store) throws Exception {
+        String end = "\r\n--XyZ--\r\n";
+        check("no wallpaper section when unsupported",
+                !s.handle(req(get("/", cookie)), store).contains("action=/wallpaper"));
+        check("post refused when unsupported",
+                s.handle(req(picture(cookie, "abc", end)), store).contains("/?wall=bad") && store.picture == null);
+
+        store.wallFile = File.createTempFile("cardash", ".wall");
+        String r = s.handle(req(get("/", cookie)), store);
+        check("wallpaper section", r.contains("action=/wallpaper enctype=\"multipart/form-data\""));
+
+        Dribble unpaired = new Dribble(picture(null, "abc", end), 64);
+        r = s.handle(RemoteForm.read(unpaired), store);
+        check("unpaired picture ignored", store.picture == null && r.contains("Location: /\r\n"));
+        check("unpaired body not read", unpaired.available() > 0);
+
+        // Every byte value, plus near misses of the delimiter, whatever the read size.
+        StringBuilder sb = new StringBuilder("\r\n--XyY\r\r\n--Xy\r\n-\r\n\r\n--Xy");
+        for (int i = 0; i < 50000; i++) sb.append((char) (i * 31 % 256));
+        sb.append("\r\n--X\r\n");
+        String data = sb.toString();
+        for (int step : new int[] { 1, 7, 4096, 1 << 20 }) {
+            store.picture = null;
+            Dribble in = new Dribble(picture(cookie, data, end), step);
+            r = s.handle(RemoteForm.read(in), store);
+            check("picture intact, reads of " + step, store.picture != null
+                    && data.equals(new String(store.picture, StandardCharsets.ISO_8859_1)));
+            check("wall ok, all read", r.contains("Location: /?wall=ok#wallpaper") && in.available() == 0);
+        }
+        check("temp file deleted", !store.wallFile.exists());
+        check("page says so", s.handle(req(get("/?wall=ok", cookie)), store).contains("Wallpaper set."));
+        check("result not echoed", !s.handle(req(get("/?wall=%3Cb%3Ex", cookie)), store).contains("<b>x"));
+
+        store.picture = null;
+        check("no file chosen", s.handle(req(picture(cookie, "", end)), store).contains("/?wall=none"));
+        check("cut short", s.handle(req(picture(cookie, "abc", "")), store).contains("/?wall=bad"));
+        check("not multipart", s.handle(req(post("/wallpaper", cookie, "picture=abc")), store).contains("/?wall=bad"));
+        String huge = "POST /wallpaper HTTP/1.1\r\nHost: 192.168.43.1\r\nCookie: cd=" + cookie
+                + "\r\nContent-Type: multipart/form-data; boundary=XyZ\r\nContent-Length: 99999999999\r\n\r\nx";
+        check("too big", s.handle(req(huge), store).contains("/?wall=big"));
+        check("none of those set anything", store.picture == null && !store.wallFile.exists());
+        store.readable = false;
+        check("undecodable", s.handle(req(picture(cookie, "abc", end)), store).contains("/?wall=bad"));
+        check("deleted after failure", !store.wallFile.exists());
+        store.wallFile = null;
     }
 
     static String get(String path, String cookie) {
@@ -192,6 +283,8 @@ public class RemoteFormTest {
         s.handle(req(post("/sim", cookie, "action=cycle&rpm=1")), store);
         check("cycle button", store.simChanges.size() == 1 && "1".equals(store.simChanges.get("cycle")));
         store.sim = null;
+
+        wallpaperChecks(s, cookie, store);
 
         // Lockout: five wrong codes and even the right one stops working.
         RemoteForm.Session t = new RemoteForm.Session(new SecureRandom());

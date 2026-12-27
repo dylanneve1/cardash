@@ -133,7 +133,7 @@ Names: `rpm speed coolant fuel outside odometer door_fl door_fr door_rl door_rr 
 
 ## Phone settings
 
-*Settings → Phone settings → On* serves a small settings page on the local network (the head unit usually sits on the phone's hotspot). The row shows the address, a QR code of it and a 6-digit pairing code: scan it (or type the address) on the phone, enter the code once, and change the dash widgets, layout and units from there. LAN only, off by default, five wrong codes lock it until it is switched off and on.
+*Settings → Phone settings → On* serves a small settings page on the local network (the head unit usually sits on the phone's hotspot). The row shows the address, a QR code of it and a 6-digit pairing code: scan it (or type the address) on the phone, enter the code once, and change the dash widgets, layout, tiles and units from there, or send a picture (JPEG, PNG or WebP, up to 25 MB) as the wallpaper. LAN only, off by default, five wrong codes lock it until it is switched off and on.
 
 ## Diagnostics
 

@@ -30,6 +30,9 @@ javac -d "$OUT" \
   "$HERE/src/ie/claudius/cardash/vehicle/DoorWatch.java" \
   "$HERE/test/DoorWatchTest.java" \
   "$HERE/src/ie/claudius/cardash/remote/RemoteForm.java" \
+  "$HERE/src/ie/claudius/cardash/remote/Upload.java" \
+  "$HERE/src/ie/claudius/cardash/PhotoFit.java" \
+  "$HERE/test/PhotoFitTest.java" \
   "$HERE/src/ie/claudius/cardash/remote/QrCode.java" \
   "$HERE/src/ie/claudius/cardash/diag/ActivityTargets.java" \
   "$HERE/src/ie/claudius/cardash/ClockFit.java" \
@@ -59,6 +62,7 @@ java -cp "$OUT" SimVehicleTest
 java -cp "$OUT" DoorWatchTest
 java -cp "$OUT" HcnParseTest
 java -cp "$OUT" RemoteFormTest
+java -cp "$OUT" PhotoFitTest
 java -cp "$OUT" QrCodeTest
 java -cp "$OUT" ActivityTargetsTest
 java -cp "$OUT" ClockFitTest
